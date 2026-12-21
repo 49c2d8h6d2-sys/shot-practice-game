@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>貫通ショット練習ゲーム</title>
+<style>
+*{box-sizing:border-box}html,body{min-height:100%;}body{margin:0;padding:calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));background:#101827;color:#f3f6fb;font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;justify-content:center;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+main{width:min(100%,620px);min-width:0}h1{font-size:clamp(1.05rem,4.5vw,1.25rem);margin:0 0 8px}.sub{color:#aebbd0;font-size:.9rem;margin-bottom:12px}
+.panel{background:#1b2940;border:1px solid #34445f;border-radius:12px;padding:12px;margin-bottom:12px}
+.speedline{display:flex;justify-content:space-between;font-weight:600;font-size:.92rem}input{width:100%;min-height:32px;accent-color:#22c55e;margin:12px 0 4px;touch-action:pan-y}
+canvas{display:block;width:100%;height:auto;max-height:calc(100dvh - 190px);object-fit:contain;border-radius:12px;border:1px solid #42516b;background:#101b31;touch-action:none;-webkit-user-select:none;user-select:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+button{border:1px solid #52627a;border-radius:10px;min-height:44px;padding:10px 18px;background:#253650;color:white;font-size:1rem;touch-action:manipulation}
+#msg{color:#bdc9da;font-size:.9rem;margin-top:10px;min-height:2.5em}.hint{font-size:.78rem;color:#9eacc0;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>貫通ショット練習ゲーム</h1>
+<div class="sub">画面の好きな場所からドラッグして、指を離すとショット！</div>
+<section class="panel">
+ <div class="speedline"><label for="speed">ショット速度</label><span id="speedLabel">50%</span></div>
+ <input id="speed" type="range" min="10" max="100" value="50">
+ <div class="speedline" style="font-size:.75rem;color:#aebbd0"><span>低速</span><span>高速</span></div>
+</section>
+<canvas id="game" width="600" height="760" aria-label="ショット練習フィールド"></canvas>
+<div class="row"><span>ヒット数：<b id="hits">0</b>　ショット：<b id="shots">0</b></span><button id="reset">リセット</button></div>
+<div id="msg" role="status">黄色の点線が発射前の予測軌道、緑の線が発射後の軌跡です。</div>
+<div class="hint">予測線は壁に2回当たると終了。ショットした球は750フレーム動きます。</div>
+</main>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),W=600,H=760;
+const boss={x:300,y:380,r:110};
+const enemies=[{x:300-150/Math.sqrt(2),y:380-150/Math.sqrt(2),r:43},{x:300+150/Math.sqrt(2),y:380+150/Math.sqrt(2),r:43}];
+const speed=document.getElementById('speed'),label=document.getElementById('speedLabel');
+let player,shot=null,drag=null,hits=0,shots=0,angle=0,raf=0;
+const $=id=>document.getElementById(id);
+function randomStart(){let x,y,n=0;do{x=40+Math.random()*520;y=40+Math.random()*680;n++}while(n<150&&(Math.hypot(x-300,y-380)<155||enemies.some(e=>Math.hypot(x-e.x,y-e.y)<e.r+30)));player={x,y};}
+function velocity(a,b){let dx=a.x-b.x,dy=a.y-b.y,l=Math.hypot(dx,dy);if(l<2)return{vx:0,vy:0};let v=Math.min(l,160)*.065*(.3+Number(speed.value)/100*1.7);return{vx:dx/l*v,vy:dy/l*v};}
+function predict(){if(!drag)return[];let v=velocity(drag.start,drag.current),x=player.x,y=player.y,vx=v.vx,vy=v.vy,wall=0,out=[{x,y}];for(let i=0;i<1000&&wall<2;i++){x+=vx;y+=vy;let b=false;if(x<20){x=20;vx=Math.abs(vx);b=true}if(x>580){x=580;vx=-Math.abs(vx);b=true}if(y<20){y=20;vy=Math.abs(vy);b=true}if(y>740){y=740;vy=-Math.abs(vy);b=true}if(b)wall++;if(i%2===0||b)out.push({x,y});}return out;}
+function circle(x,y,r,col,stroke){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke();}}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#101b31';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#34445f';ctx.lineWidth=5;ctx.strokeRect(8,8,584,744);
+ ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=1;for(let x=50;x<600;x+=50){ctx.beginPath();ctx.moveTo(x,10);ctx.lineTo(x,750);ctx.stroke();}for(let y=50;y<760;y+=50){ctx.beginPath();ctx.moveTo(10,y);ctx.lineTo(590,y);ctx.stroke();}
+ circle(300,380,110,'#a83248','#ff8792');circle(300,380,84,'#713044','#e98a9a');ctx.fillStyle='white';ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.fillText('BOSS',300,389);
+ angle+=.012;circle(300+Math.cos(angle)*74,380+Math.sin(angle)*74,13,'#ffe66d','#fff7c2');
+ enemies.forEach((e,i)=>{circle(e.x,e.y,e.r,'#317cbd','#8fd5ff');circle(e.x,e.y,e.r*.55,'#20527f','#b8e7ff');ctx.fillStyle='white';ctx.font='bold 14px sans-serif';ctx.fillText('雑魚'+(i+1),e.x,e.y+5);});
+ if(shot&&shot.trail.length>1){ctx.beginPath();ctx.moveTo(shot.trail[0].x,shot.trail[0].y);shot.trail.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));ctx.strokeStyle='#48e6a0';ctx.lineWidth=3;ctx.stroke();}
+ if(drag){let pts=predict();ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle='#ffe66d';ctx.lineWidth=3;ctx.setLineDash([8,7]);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(drag.start.x,drag.start.y);ctx.lineTo(drag.current.x,drag.current.y);ctx.strokeStyle='#b8f5dc';ctx.setLineDash([5,6]);ctx.stroke();ctx.setLineDash([]);}
+ if(shot)circle(shot.x,shot.y,12,'#8affd2','#e4fff5');else{circle(player.x,player.y,17,'#40c98b','#c5ffe2');ctx.fillStyle='white';ctx.font='bold 12px sans-serif';ctx.fillText('味方',player.x,player.y+4);}
+}
+function pos(e){let r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+function update(){$('hits').textContent=hits;$('shots').textContent=shots;}
+function start(e){if(shot||drag)return;let p=pos(e);drag={start:p,current:p};c.setPointerCapture(e.pointerId);draw();}
+function move(e){if(drag){drag.current=pos(e);draw();}}
+function end(){if(!drag)return;let v=velocity(drag.start,drag.current);drag=null;if(Math.hypot(v.vx,v.vy)<.1){draw();return;}shot={x:player.x,y:player.y,vx:v.vx,vy:v.vy,life:0,lastHit:null,trail:[{x:player.x,y:player.y}]};shots++;update();$('msg').textContent='ショット中！緑の線が実際に通った軌跡です。';if(!raf)raf=requestAnimationFrame(tick);draw();}
+function tick(){if(!shot){raf=0;return;}let s=shot;s.x+=s.vx;s.y+=s.vy;if(s.x<20){s.x=20;s.vx=Math.abs(s.vx);}if(s.x>580){s.x=580;s.vx=-Math.abs(s.vx);}if(s.y<20){s.y=20;s.vy=Math.abs(s.vy);}if(s.y>740){s.y=740;s.vy=-Math.abs(s.vy);}s.trail.push({x:s.x,y:s.y});
+ for(const e of [boss,...enemies]){let d=Math.hypot(s.x-e.x,s.y-e.y);if(d<e.r+12&&s.lastHit!==e){hits++;s.lastHit=e;update();$('msg').textContent=e===boss?'ボスにヒット！':'雑魚敵にヒット！';}if(d>e.r+47&&s.lastHit===e)s.lastHit=null;}
+ if(++s.life>=750){shot=null;randomStart();$('msg').textContent='750フレーム経過！次の開始位置が変わりました。';draw();raf=0;return;}draw();raf=requestAnimationFrame(tick);}
+speed.addEventListener('input',()=>{label.textContent=speed.value+'%';if(drag)draw();});
+c.addEventListener('pointerdown',start);c.addEventListener('pointermove',move);c.addEventListener('pointerup',end);c.addEventListener('pointercancel',()=>{drag=null;draw();});
+c.addEventListener('contextmenu',e=>e.preventDefault());$('reset').addEventListener('click',()=>{shot=null;drag=null;hits=shots=0;randomStart();update();$('msg').textContent='準備OK！画面のどこからでも引っ張ってね。';draw();});
+randomStart();update();draw();
+})();
+</script>
+</body>
+</html>
